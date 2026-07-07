@@ -1,10 +1,10 @@
-import bus from "fruster-bus";
-import testUtils from "fruster-test-utils";
+import bus from "@fruster/bus";
+import testUtils from "@fruster/test-utils";
 import conf from "../conf";
 import { start } from "../file-service";
 import constants from "../lib/constants";
 
-const specUtils = require("./support/spec-utils");
+import * as specUtils from "./support/spec-utils";
 
 describe("UploadFileHandler", () => {
 	if (!process.env.CI) {

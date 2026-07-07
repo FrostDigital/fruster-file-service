@@ -1,9 +1,9 @@
-import bus from "fruster-bus";
+import bus from "@fruster/bus";
 import { start } from "../file-service";
 import constants from "../lib/constants";
 import { v4 } from "uuid";
-import testUtils from "fruster-test-utils";
-const specUtils = require("./support/spec-utils");
+import testUtils from "@fruster/test-utils";
+import * as specUtils from "./support/spec-utils";
 
 
 describe("Get signed url", () => {
@@ -28,7 +28,6 @@ describe("Get signed url", () => {
 		const [, uploadedFileFilename] = uploadedFile.split("/");
 		const { data: { url } } = await bus.request({
 			subject: constants.endpoints.service.GET_SIGNED_URL,
-			skipOptionsRequest: true,
 			message: {
 				reqId: v4(),
 				data: {
@@ -45,7 +44,6 @@ describe("Get signed url", () => {
 		try {
 			await bus.request({
 				subject: constants.endpoints.service.GET_SIGNED_URL,
-				skipOptionsRequest: true,
 				message: {
 					reqId: v4(),
 					data: {

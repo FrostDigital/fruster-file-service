@@ -1,5 +1,5 @@
-import bus from "fruster-bus";
-import testUtils from "fruster-test-utils";
+import bus from "@fruster/bus";
+import testUtils from "@fruster/test-utils";
 import { v4 } from "uuid";
 import conf from "../conf";
 import { start } from "../file-service";
@@ -8,7 +8,7 @@ import { SUBJECT } from '../lib/handlers/IsProcessingCompletedHandler';
 import { sleep } from "../lib/util/utils";
 
 
-const specUtils = require("./support/spec-utils");
+import * as specUtils from "./support/spec-utils";
 
 describe("IsProcessingCompleted", () => {
 	const httpPort = Math.floor(Math.random() * 6000 + 2000);
@@ -33,7 +33,6 @@ describe("IsProcessingCompleted", () => {
 
 		const { status, data } = await bus.request<any, any>({
 			subject: SUBJECT,
-			skipOptionsRequest: true,
 			message: {
 				reqId: v4(),
 				data: { url }
@@ -58,7 +57,6 @@ describe("IsProcessingCompleted", () => {
 
 		const { status, data } = await bus.request<any, any>({
 			subject: SUBJECT,
-			skipOptionsRequest: true,
 			message: {
 				reqId: v4(),
 				data: { url }
@@ -74,7 +72,6 @@ describe("IsProcessingCompleted", () => {
 		try {
 			await bus.request({
 				subject: SUBJECT,
-				skipOptionsRequest: true,
 				message: {
 					reqId: v4(),
 					data: {

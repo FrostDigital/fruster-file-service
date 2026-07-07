@@ -1,22 +1,13 @@
 import S3Client from "../clients/S3Client";
-import * as log from "fruster-log";
-import { FrusterRequest, FrusterResponse } from "fruster-bus";
+import * as log from "@fruster/log";
+import { FrusterRequest, FrusterResponse, errors } from "@fruster/bus";
+import { injectable, subscribe } from "@fruster/decorators";
 import { getFileName } from "../util/utils";
-import errors from "../errors";
+import DeleteFilesRequest from "../../schemas/DeleteFilesRequest";
+import docs from "../docs";
+import constants from "../constants";
 
-//Similar with ObjectIdentifier in s3. But use lower case here to keep fruster variable consistency
-type ObjectIdentifier = {
-	key: string;
-	version?: string;
-}
-
-type Request = {
-	urls?: string[];
-	url?: string;
-	files?: ObjectIdentifier[];
-	file?: ObjectIdentifier;
-};
-
+@injectable()
 class DeleteFilesHandler {
 
 	s3 = new S3Client();
@@ -26,7 +17,11 @@ class DeleteFilesHandler {
 	 *
 	 * @param {FrusterRequest} req
 	 */
-	async handle({ data: { urls, url, files, file } }: FrusterRequest<Request>): Promise<FrusterResponse<void>> {
+	@subscribe({
+		subject: constants.endpoints.service.DELETE_FILE,
+		docs: docs.service.DELETE_FILE
+	})
+	async handle({ data: { urls, url, files, file } }: FrusterRequest<DeleteFilesRequest>): Promise<FrusterResponse<void>> {
 		try {
 			if (urls) {
 				const objects = urls.map(url => ({ Key: getFileName(url) }));
@@ -46,7 +41,7 @@ class DeleteFilesHandler {
 			throw errors.internalServerError(err);
 		}
 
-		return { status: 200 };
+		return { status: 200, data: undefined };
 	}
 }
 

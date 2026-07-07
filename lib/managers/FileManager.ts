@@ -1,19 +1,17 @@
-import fileType from "file-type";
-import * as log from "fruster-log";
+import * as log from "@fruster/log";
 import * as fs from "fs";
 import sharp from "sharp";
+import mime from "mime-types";
 import { v4 } from "uuid";
 import conf from "../../conf";
 import S3Client from "../clients/S3Client";
 import constants from "../constants";
-import errors from "../errors";
 import ImageQuery from "../models/ImageQuery";
-import { downloadTempFile, formatS3Path, getImageFileNameFromQuery, isImage, readFile, removeFile } from "../util/utils";
+import { buildImageUrl, downloadTempFile, formatS3Path, getImageFileNameFromQuery, isImage, readFile, removeFile } from "../util/utils";
 import path from "path";
-import ffmpeg from "fluent-ffmpeg";
-import { exec }  from "child_process";
+import { exec } from "child_process";
 import InMemoryVideoCacheRepo from "../repos/InMemoryVideoCacheRepo";
-import bus from "fruster-bus";
+import bus, { errors } from "@fruster/bus";
 import { UploadedFile } from "express-fileupload";
 
 
@@ -23,7 +21,7 @@ class FileManager {
 
 	s3 = new S3Client();
 
-	constructor(private inMemoryVideoCacheRepo: InMemoryVideoCacheRepo) {}
+	constructor(private inMemoryVideoCacheRepo: InMemoryVideoCacheRepo) { }
 
 	/**
 	 * Process image - resize, rotate
@@ -47,16 +45,24 @@ class FileManager {
 
 		const tmpImage = await readFile(tempFileLocation);
 
-		const ft = await fileType.fromBuffer(tmpImage);
+		let format: string | undefined;
+
+		try {
+			({ format } = await sharp(tmpImage).metadata());
+		} catch (err) {
+			// Buffer isn't a decodable image
+		}
 
 		/**
 		 * If buffer is something else than an image or has no file type (image not found)
 		 */
-		if (!ft || !isImage(ft?.ext)) {
+		if (!isImage(format)) {
 			// await removeFile(tempFileLocation);
-			log.warn("Invalid/unknown mime type for image", ft);
+			log.warn("Invalid/unknown mime type for image", format);
 			throw errors.badRequest("Invalid/unknown mime type for image");
 		}
+
+		const mimeType = mime.lookup(format!) || undefined;
 
 		//file name for new file
 		const fileNameWithQuery = getImageFileNameFromQuery(imageName, query);
@@ -86,7 +92,7 @@ class FileManager {
 		// set image quality - default quality is setting, if not set proxyImagesQuality
 		if (conf.proxyImagesQuality && conf.proxyImagesQuality <= 100 && conf.proxyImagesQuality > 0) {
 			// @ts-ignore
-			updatedFile.toFormat(ft.ext, { quality: conf.proxyImagesQuality });
+			updatedFile.toFormat(format, { quality: conf.proxyImagesQuality });
 		}
 
 		updatedFile.pipe(file);
@@ -97,7 +103,7 @@ class FileManager {
 		await updatedFile.end();
 
 		// upload updated file to s3
-		const { Location, Key } = await this.s3.uploadFile(fileNameWithQuery, updatedImageBuffer, ft.mime);
+		const { Location, Key } = await this.s3.uploadFile(fileNameWithQuery, updatedImageBuffer, mimeType);
 
 		log.debug(`File uploaded to ${Location}`);
 
@@ -115,11 +121,11 @@ class FileManager {
 			amazonUrl: Location,
 			key: Key,
 			updatedImageBuffer,
-			mime: ft.mime
+			mime: mimeType
 		};
 
 		if (conf.proxyImages)
-			respBody.url = `${conf.proxyImageUrl}${endpoints.http.GET_IMAGE.replace(":imageName*", Key)}`;
+			respBody.url = buildImageUrl(conf.proxyImageUrl, Key);
 
 		return respBody;
 	}
@@ -130,10 +136,10 @@ class FileManager {
 	 * The process might take some time, once finished a messages will be published
 	 * on the bus so any other service can react on that.
 	 */
-	 processVideo(reqId: string, file: UploadedFile, pathPrefix = "") {
+	processVideo(reqId: string, file: UploadedFile, pathPrefix = "") {
 		const parsedFile = path.parse(file.name);
 		const ext = conf.videoFormat ? `.${conf.videoFormat}` : parsedFile.ext;
-		const hash = v4().substring(0,7);
+		const hash = v4().substring(0, 7);
 		const outputFileName = `tra_${file.name.replace(parsedFile.ext, "").replace(/\./g, "_")}${hash}${ext}`;
 
 		const outputFile = `${constants.temporaryVideoLocation}/${outputFileName}`;
@@ -152,13 +158,13 @@ class FileManager {
 
 			const data = fs.readFileSync(outputFile);
 
-			const ft = await fileType.fromFile(outputFile);
+			const mimeType = mime.lookup(outputFileName) || undefined;
 
-			if (!ft) {
+			if (!mimeType) {
 				log.warn("Invalid/unknown file type", file.name);
 			}
 
-			await this.s3.uploadFile(s3Key, Buffer.from(data), ft?.mime);
+			await this.s3.uploadFile(s3Key, Buffer.from(data), mimeType);
 
 			log.debug(`${s3Key} is uploaded to s3`);
 
@@ -169,10 +175,13 @@ class FileManager {
 
 			log.debug(`${file.tempFilePath} and ${outputFile} is deleted from file service`);
 
-			bus.publish(`${conf.serviceName}.process-completed`, {
-				reqId,
-				data: {
-					url
+			bus.publish({
+				subject: `${conf.serviceName}.process-completed`,
+				message: {
+					reqId,
+					data: {
+						url
+					}
 				}
 			});
 		});
@@ -186,52 +195,98 @@ class FileManager {
 	/**
 	 * Create thumbnails for the video
 	 */
-	 async createThumbnails(file: UploadedFile, generatedVideoFileName: string, pathPrefix = "") {
+	async createThumbnails(file: UploadedFile, generatedVideoFileName: string, pathPrefix = ""): Promise<string[]> {
 		const thumbnails: string[] = [];
 
 		const folder = `${constants.temporaryImageLocation}/${generatedVideoFileName}`;
 		const ext = "png";
 		const mime = "image/png";
 
-		return new Promise((resolve, reject) => {
-			ffmpeg(file.tempFilePath)
-				.screenshots({
-					count: conf.noOfThumbnails,
-					folder,
-					filename: `${generatedVideoFileName}-%s.${ext}`
-				})
-				.on("error", (err) => {
-					log.error("Could not created thumbnails");
-					reject(err);
-				})
-				.on("end", async () => {
-					const files = fs.readdirSync(folder);
+		fs.mkdirSync(folder, { recursive: true });
 
-					for (const file of files) {
-						const data = fs.readFileSync(`${folder}/${file}`);
-						const s3Key = formatS3Path(pathPrefix) + file;
+		try {
+			const durationSec = await getVideoDurationSec(file.tempFilePath);
+			const timestamps = evenlySpacedTimestamps(durationSec, conf.noOfThumbnails);
 
-						const { Location, Key } = await this.s3.uploadFile(s3Key, Buffer.from(data), mime);
+			for (let i = 0; i < timestamps.length; i++) {
+				const filename = `${generatedVideoFileName}-${timestamps[i]}.${ext}`;
+				const outputPath = `${folder}/${filename}`;
 
-						if (conf.proxyImages)
-							thumbnails.push(`${conf.proxyImageUrl}${constants.endpoints.http.GET_IMAGE.replace(":imageName*", Key)}`);
-						else
-							thumbnails.push(Location);
+				await extractFrameAt(file.tempFilePath, timestamps[i], outputPath);
 
-						fs.unlinkSync(`${folder}/${file}`);
-					}
+				const data = fs.readFileSync(outputPath);
+				const s3Key = formatS3Path(pathPrefix) + filename;
 
-					log.debug(`${thumbnails.length} thumbnail(s) has been created.`);
+				const { Location, Key } = await this.s3.uploadFile(s3Key, Buffer.from(data), mime);
 
-					fs.rmdirSync(folder);
+				if (conf.proxyImages)
+					thumbnails.push(buildImageUrl(conf.proxyImageUrl, Key));
+				else
+					thumbnails.push(Location);
 
-					if (!this.inMemoryVideoCacheRepo.add(generatedVideoFileName))
-						fs.unlinkSync(file.tempFilePath);
+				fs.unlinkSync(outputPath);
+			}
 
-					resolve(thumbnails);
-				});
-		});
+			log.debug(`${thumbnails.length} thumbnail(s) has been created.`);
+		} catch (err) {
+			log.error("Could not created thumbnails", err);
+			throw err;
+		} finally {
+			fs.rmdirSync(folder);
+		}
+
+		if (!this.inMemoryVideoCacheRepo.add(generatedVideoFileName))
+			fs.unlinkSync(file.tempFilePath);
+
+		return thumbnails;
 	}
+}
+
+/**
+ * Reads the video's duration (in seconds) via ffprobe.
+ */
+function getVideoDurationSec(inputFile: string): Promise<number> {
+	return new Promise((resolve, reject) => {
+		exec(
+			`ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 ${inputFile}`,
+			(error, stdout) => {
+				if (error)
+					return reject(error);
+
+				resolve(Number.parseFloat(stdout.trim()));
+			}
+		);
+	});
+}
+
+/**
+ * Mirrors fluent-ffmpeg's default .screenshots() behavior of picking `count`
+ * timestamps evenly spaced across the video's duration.
+ */
+function evenlySpacedTimestamps(durationSec: number, count: number): number[] {
+	if (count <= 0)
+		return [];
+
+	const step = durationSec / (count + 1);
+
+	return Array.from({ length: count }, (_, i) => Math.round((i + 1) * step));
+}
+
+/**
+ * Extracts a single frame at the given timestamp (in seconds) to outputPath.
+ */
+function extractFrameAt(inputFile: string, timestampSec: number, outputPath: string): Promise<void> {
+	return new Promise((resolve, reject) => {
+		exec(
+			`ffmpeg -y -ss ${timestampSec} -i ${inputFile} -frames:v 1 ${outputPath}`,
+			(error) => {
+				if (error)
+					return reject(error);
+
+				resolve();
+			}
+		);
+	});
 }
 
 export default FileManager;

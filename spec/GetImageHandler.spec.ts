@@ -1,11 +1,12 @@
-import bus from "fruster-bus";
+import bus from "@fruster/bus";
 import conf from "../conf";
 import { start } from "../file-service";
 import constants from "../lib/constants";
 import InMemoryImageCacheRepo from "../lib/repos/InMemoryImageCacheRepo";
-import testUtils from "fruster-test-utils";
+import { buildImageUrl } from "../lib/util/utils";
+import testUtils from "@fruster/test-utils";
 
-const specUtils = require("./support/spec-utils");
+import * as specUtils from "./support/spec-utils";
 
 const confBackup = { ...conf };
 
@@ -35,7 +36,6 @@ describe("GetImageHandler", () => {
 		 */
 		{
 			mockNats: true,
-			// @ts-ignore
 			service: async (connection) => {
 				do {
 					httpPort = Math.floor(Math.random() * 6000 + 3000);
@@ -123,8 +123,7 @@ describe("GetImageHandler", () => {
 	it("should get image from S3 if it exists", async () => {
 		const height = 10;
 
-		let url = `${conf.serviceHttpUrl}${constants.endpoints.http.GET_IMAGE.replace("*", "")}?height=${height}`;
-		url = url.replace(":imageName", "d31fe20a-11c9-4368-825a-02d68ac0199a.jpg");
+		const url = `${buildImageUrl(conf.serviceHttpUrl, "d31fe20a-11c9-4368-825a-02d68ac0199a.jpg")}?height=${height}`;
 
 		await specUtils.get(url);
 

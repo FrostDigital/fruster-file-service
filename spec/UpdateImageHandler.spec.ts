@@ -1,14 +1,15 @@
-import bus, { testBus } from "fruster-bus";
-import testUtils from "fruster-test-utils";
+import bus, { testBus } from "@fruster/bus";
+import testUtils from "@fruster/test-utils";
 import http from "http";
 import imageSize from 'image-size';
+import { imageSizeFromFile } from 'image-size/fromFile';
 import path from "path";
 import { v4 } from "uuid";
 import conf from "../conf";
 import { start } from "../file-service";
 import constants from "../lib/constants";
 
-const specUtils = require("./support/spec-utils");
+import * as specUtils from "./support/spec-utils";
 
 
 const confBackup = { ...conf };
@@ -36,7 +37,6 @@ describe("UpdateImageHandler", () => {
 
 	testUtils.startBeforeEach({
 		mockNats: true,
-		// @ts-ignore
 		service: async (connection) => {
 			do {
 				httpPort = Math.floor(Math.random() * 6000 + 3000);
@@ -60,7 +60,6 @@ describe("UpdateImageHandler", () => {
 
 		const { status, data } = await testBus.request<any, any>({
 			subject: constants.endpoints.http.bus.UPDATE_IMAGE,
-			skipOptionsRequest: true,
 			message: {
 				reqId: v4(),
 				params: {
@@ -88,7 +87,6 @@ describe("UpdateImageHandler", () => {
 
 		const { status, data } = await testBus.request<any, any>({
 			subject: constants.endpoints.http.bus.UPDATE_IMAGE,
-			skipOptionsRequest: true,
 			message: {
 				reqId: v4(),
 				params: {
@@ -114,7 +112,6 @@ describe("UpdateImageHandler", () => {
 
 		const { status, data } = await testBus.request<any, any>({
 			subject: constants.endpoints.http.bus.UPDATE_IMAGE,
-			skipOptionsRequest: true,
 			message: {
 				reqId: v4(),
 				params: {
@@ -140,7 +137,6 @@ describe("UpdateImageHandler", () => {
 
 		const { status, data } = await testBus.request<any, any>({
 			subject: constants.endpoints.http.bus.UPDATE_IMAGE,
-			skipOptionsRequest: true,
 			message: {
 				reqId: v4(),
 				params: {
@@ -166,7 +162,6 @@ describe("UpdateImageHandler", () => {
 
 		const { data: { amazonUrl: amazonUrl1 } } = await testBus.request({
 			subject: constants.endpoints.http.bus.UPDATE_IMAGE,
-			skipOptionsRequest: true,
 			message: {
 				reqId: v4(),
 				params: {
@@ -178,7 +173,6 @@ describe("UpdateImageHandler", () => {
 
 		const { data: { amazonUrl: amazonUrl2 } } = await testBus.request({
 			subject: constants.endpoints.http.bus.UPDATE_IMAGE,
-			skipOptionsRequest: true,
 			message: {
 				reqId: v4(),
 				params: {
@@ -208,7 +202,7 @@ describe("UpdateImageHandler", () => {
 				});
 			});
 		} else {
-			return imageSize(imageUrl)
+			return imageSizeFromFile(imageUrl)
 		}
 	}
 

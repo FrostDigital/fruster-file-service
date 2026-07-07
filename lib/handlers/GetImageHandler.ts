@@ -1,9 +1,8 @@
-import { S3 } from "aws-sdk";
 import { Request, Response } from "express";
-import * as log from "fruster-log";
+import * as log from "@fruster/log";
+import { errors } from "@fruster/bus";
 import conf from "../../conf";
 import S3Client from "../clients/S3Client";
-import errors from "../errors";
 import FileManager from "../managers/FileManager";
 import InMemoryImageCacheRepo from "../repos/InMemoryImageCacheRepo";
 import { getImageFileNameFromQuery } from "../util/utils";
@@ -29,9 +28,8 @@ class GetImageHandler {
 	 */
 	async handle({
 		params, query: { height, width, angle },
-	}: Request<{ imageName: string, "0": string }, any, { height: string, width: string, angle: string }>, res: Response) {
-		// The route parameters is { '0': 'adfadf/fasdfa', slug: 'aaaa' } when I request /aaaa/adfadf/fasdfa . i don't know where the key '0' come from
-		const imageName = params.imageName + params["0"];
+	}: Request<{ imageName: string, rest?: string[] }, any, any, { height: string, width: string, angle: string }>, res: Response) {
+		const imageName = [params.imageName, ...(params.rest || [])].join("/");
 
 		const heightNum = this.parseNumberFromQuery(height);
 		const widthNum = this.parseNumberFromQuery(width);
@@ -92,7 +90,7 @@ class GetImageHandler {
 		}
 	}
 
-	private parseNumberFromQuery(value: any) {
+	private parseNumberFromQuery(value: string | string[] | undefined) {
 		const str = Array.isArray(value) ? value[0] : value;
 		return Number.parseFloat(str || "0");
 	}
@@ -135,7 +133,7 @@ class GetImageHandler {
 		return true;
 	}
 
-	private sendResponse(res: Response, data: S3.Body, mimetype?: string) {
+	private sendResponse(res: Response, data: Buffer, mimetype?: string) {
 		res.type(mimetype || "application/octet-stream");
 		return res.send(data);
 	}

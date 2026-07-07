@@ -1,5 +1,5 @@
 import { Response } from "express";
-import * as log from "fruster-log";
+import * as log from "@fruster/log";
 import * as fs from "fs";
 import S3Client from "../clients/S3Client";
 import ImageQuery from "../models/ImageQuery";
@@ -78,7 +78,6 @@ export function removeFile(path: string) {
  * @return {String} Eg: 58a9b179-89ec-4790-9fa9-16dca9e1a4f5.jpg
  */
 export function getFileName(url: string) {
-	// @ts-ignore
 	return url.match(/\/([^\/]+)\/?$/)[1];
 }
 
@@ -102,36 +101,36 @@ export function isImage(ext?: string) {
  * @returns {Promise<Void>}
  */
 export async function downloadTempFile(s3Client: S3Client, fileKey: string, destination: string) {
-	makeDirRecursive( destination.split("/").slice(0,-1).join("/"));
+	makeDirRecursive(destination.split("/").slice(0, -1).join("/"));
 
 	const file = fs.createWriteStream(destination);
 	const oFile = await s3Client.getObject(fileKey);
 
 	return new Promise<void>((resolve, reject) => {
-        file.write(oFile.data, (err) => {
-            if (err) {
-                reject(err);
-            } else {
-                file.end(() => {
-                    resolve();
-                });
-            }
-        });
+		file.write(oFile.data, (err) => {
+			if (err) {
+				reject(err);
+			} else {
+				file.end(() => {
+					resolve();
+				});
+			}
+		});
 
-        file.on('error', (err) => {
-            reject(err);
-        });
-    });
+		file.on('error', (err) => {
+			reject(err);
+		});
+	});
 }
 
 
-function makeDirRecursive(fullPath : string){
+function makeDirRecursive(fullPath: string) {
 	const parts = fullPath.split("/");
 	let path = "";
-	parts.forEach((p)=>{
-        if(p==="") return;
-		path+="/" + p;
-		if(!fs.existsSync(path)) fs.mkdirSync(path)
+	parts.forEach((p) => {
+		if (p === "") return;
+		path += "/" + p;
+		if (!fs.existsSync(path)) fs.mkdirSync(path)
 	})
 }
 
@@ -152,7 +151,14 @@ export function formatS3Path(path: string) {
 	return path;
 }
 
-export async function sleep(ms:number) {
+export async function sleep(ms: number) {
 	return new Promise(resolve => setTimeout(resolve, ms));
 
+}
+
+/**
+ * Builds the public/proxy url for an image given its S3 key, which may contain slashes.
+ */
+export function buildImageUrl(baseUrl: string, key: string) {
+	return `${baseUrl}/image/${key}`;
 }

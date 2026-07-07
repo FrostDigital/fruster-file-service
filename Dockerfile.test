@@ -1,15 +1,9 @@
 # Start from a base Node.js image
-FROM node:16-bullseye-slim
+FROM node:26-bookworm-slim
 
 # Install FFmpeg
 RUN apt-get update && \
-    apt-get install -y software-properties-common ffmpeg && \
-    apt-get clean && \
-    rm -rf /var/lib/apt/lists/*
-
-# Sharp module requires libvips
-RUN apt-get update && \
-    apt-get install -y build-essential libvips-dev && \
+    apt-get install -y ffmpeg && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 
@@ -17,10 +11,17 @@ ARG SOURCE_VERSION=na
 ENV SOURCE_VERSION=$SOURCE_VERSION
 
 WORKDIR /app
-ADD . .
 
-RUN rm -rf node_modules && npm install -g node-gyp && npm install
+COPY package.json package-lock.json ./
+RUN npm ci
+
+COPY . .
 
 ENV CI=1
+# Node's native TypeScript stripping (default since Node 22.18/23.6) intercepts
+# .ts files before ts-node's CommonJS require hook can compile them, which
+# breaks ts-node's ES5-decorator-compatible compilation and extensionless
+# requires (e.g. `../conf`). Disable it so ts-node stays in control.
+ENV NODE_OPTIONS=--no-experimental-strip-types
 
 CMD ["npm", "test"]

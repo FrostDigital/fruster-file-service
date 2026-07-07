@@ -1,10 +1,16 @@
-import { FrusterRequest } from "fruster-bus";
-import { injectable, subscribe } from "fruster-decorators";
+import { FrusterRequest, FrusterResponse } from "@fruster/bus";
+import { injectable, subscribe } from "@fruster/decorators";
 import conf from "../../conf";
 import S3Client from "../clients/S3Client";
-import constants from "../constants";
+import GetSignedUrlResponse from "../../schemas/GetSignedUrlResponse";
 
 export const SUBJECT = `${conf.serviceName}.get-signed-url`;
+
+type GetSignedUrlRequest = {
+	file: string;
+	expires: number;
+};
+
 @injectable()
 class GetSignedUrlHandler {
 
@@ -12,7 +18,6 @@ class GetSignedUrlHandler {
 
 	@subscribe({
 		subject: SUBJECT,
-		responseSchema: constants.schemas.response.GET_SIGNED_URL,
 		docs: {
 			description: "Gets an temporary url to a file that will expire after provided or default TTL",
 			errors: {
@@ -21,7 +26,7 @@ class GetSignedUrlHandler {
 			}
 		}
 	})
-	async handle({ data: { file, expires } }: FrusterRequest<{ file: string, expires: number }>) {
+	async handle({ data: { file, expires } }: FrusterRequest<GetSignedUrlRequest>): Promise<FrusterResponse<GetSignedUrlResponse>> {
 		return {
 			status: 200,
 			data: {

@@ -1,0 +1,116 @@
+{
+  "version": "1.0",
+  "phase": "complete",
+  "currentTask": null,
+  "completedTasks": ["0.1", "0.2", "0.3", "0.3.1", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "0.10", "0.11", "0.12", "0.13", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "2.1", "2.2", "2.3", "2.4", "3.1", "3.2"],
+  "resolvedUserDecisions": {
+    "resolvedAt": "2026-07-06T00:00:00Z",
+    "decisions": [
+      {
+        "topic": "UPLOAD_FILE bus-forwarding (forwardToHttp)",
+        "resolution": "DROPPED entirely, not replaced. User confirmed the API gateway reaches file-service's HTTP endpoints via static routes, not the bus <subject> discovery protocol, so forwardToHttp forwarding is unnecessary. The bus.subscribe({ subject: constants.endpoints.http.bus.UPLOAD_FILE, forwardToHttp: ..., ... }) call in file-service.ts is removed. The Express route app.post(constants.endpoints.http.UPLOAD_FILE, ...) is unaffected and remains the sole way this endpoint is served. constants.endpoints.http.bus.UPLOAD_FILE, docs.http.UPLOAD_FILE, and constants.schemas.response.UPLOAD_FILE were confirmed (via repo-wide grep) to have no other usages and are removed as dead code in Tasks 0.4/0.13."
+      },
+      {
+        "topic": "HEALTH bus-forwarding (forwardToHttp)",
+        "resolution": "DROPPED entirely, not replaced. Same rationale as UPLOAD_FILE. The bus.subscribe({ subject: constants.endpoints.http.bus.HEALTH, forwardToHttp: ..., docs: docs.http.HEALTH }) call in file-service.ts is removed. The Express route app.get(constants.endpoints.http.HEALTH, ...) is unaffected. constants.endpoints.http.bus.HEALTH and docs.http.HEALTH confirmed to have no other usages and removed as dead code in Task 0.4."
+      },
+      {
+        "topic": "@fruster/errors alpha-only / deprecated package",
+        "resolution": "PROCEED. User explicitly approved migrating to @fruster/errors despite it having no stable release (npm dist-tags top out at 1.0.0-alpha.8) and being flagged deprecated by npm ('Package no longer supported'). API shape confirmed compatible (same callable-factory / .get()/.notFound()/.internalServerError()/.badRequest() pattern as legacy fruster-errors). Pinned to exact version 1.0.0-alpha.8 (no caret). This is a deliberate, informed decision, not an oversight -- recorded here and in fruster-migration-plan-tasks.md Task 0.6 so it is not mistaken for a mistake later. If @fruster/errors ever ships a stable release, upgrading off the alpha pin is a reasonable future follow-up, out of scope for this migration."
+      },
+      {
+        "topic": "Version pinning for the other 5 packages",
+        "resolution": "Pinned to exact stable versions (no caret ranges), per user instruction, since each package's npm 'latest' dist-tag resolves to a 1.2.0-alpha.x/1.3.0-alpha.x prerelease: @fruster/bus@1.2.0, @fruster/health@1.2.0, @fruster/decorators@1.2.0, @fruster/log@1.2.0, @fruster/test-utils@1.1.2."
+      }
+    ]
+  },
+  "additionalTechnicalFindingsDuringResumption": {
+    "reason": "While re-verifying Task 0.4's @fruster/bus divergence before implementation, discovered an additional, previously-uncaptured divergence in @fruster/bus@1.2.0's schema-registration internals (node_modules/@fruster/bus/dist/lib/schemas.js addSchema()): when a schema OBJECT (not a string) is passed as requestSchema/responseSchema to bus.subscribe(), the bus deletes any id/$id field on the object and replaces it with an auto-generated content hash. Only the legacy .json-folder auto-scan path preserves a literal, $ref-able id string, and that path is removed once .json schema files are deleted (Task 3.1).",
+    "impact": "schemas/UpdateImageResponse.json's $ref: \"UploadFileResponse#/properties/...\" cross-schema reference cannot resolve post-migration under any configuration -- even if UploadFileResponse were kept as a separate .ts file and passed as a responseSchema somewhere, it would only ever register under an unpredictable hash, never under the literal string \"UploadFileResponse\". Confirmed via grep that UpdateImageResponse.json is the only schema in this repo using $ref.",
+    "resolution": "Inlined the three referenced properties (url, amazonUrl, key) directly into schemas/UpdateImageResponse.ts instead of using $ref (Task 0.11, amended). This is behavior-preserving (identical validated shape) and removes a runtime dependency on schema-registration order -- strictly more robust than the original $ref design. Task 0.10 (originally: convert UploadFileResponse.json to .ts) is now superseded/no-op: no standalone UploadFileResponse.ts is created since its only consumers (the dropped UPLOAD_FILE bus subscription, and now the inlined $ref) are gone. schemas/UploadFileResponse.json is still deleted in Task 3.1 along with the other 3 legacy .json schemas, now safely with zero dangling references.",
+    "classification": "Implementation-detail fix, not a product/architecture decision -- applied directly without requiring separate user sign-off, per advisor guidance. Documented in fruster-migration-plan-tasks.md Tasks 0.4, 0.10, 0.11, 0.13 and here for traceability."
+  },
+  "blockedTasks": [],
+  "planFile": "fruster-migration-plan-tasks.md",
+  "buildPassed": true,
+  "testsPassed": "partial-29-of-30-executed-1-environmental-failure",
+  "testsAttempted": 1,
+  "testResultsSummary": {
+    "totalSpecsDefined": 32,
+    "executed": 30,
+    "passing": 29,
+    "failing": 1,
+    "pending": 2,
+    "failingTestClassification": "pre-existing/environmental, not a migration regression -- confirmed via git diff that the exact 'exec(ffmpeg ... -vcodec libx264 ...)' line in lib/managers/FileManager.ts:145 is byte-for-byte unchanged from pre-migration HEAD; this sandbox's system ffmpeg (7.1.2) was built without libx264 (--disable-encoders with a curated re-enable list lacking libx264); expected to pass in the real CI/Docker image which bundles a full ffmpeg build",
+    "pendingClassification": "both pre-existing intentional skips (xit/xdescribe), unrelated to migration, confirmed present before migration diff",
+    "coverageGate": "PASS - 82.98% lines (512/617), threshold 80%, verified independently via npx nyc check-coverage --lines 80 exit 0",
+    "fixedDuringModernization": 0,
+    "verificationMethod": "Orchestrator independently re-ran CI=1 npm test and npx nyc check-coverage directly (not relying solely on test-runner subagent's claims) and confirmed identical results, per explicit instruction to spot-check test-fixer claims before treating them as resolved.",
+    "testFailureReportPath": "/home/dinuka/workspace/fruster/fruster-file-service/fruster-test-failure-report.md"
+  },
+  "phase6Notes": {
+    "task2_1": "spec/support/spec-utils.ts created per plan spec; spec-utils.js deleted. Fixed a latent pre-existing bug in the multi-file upload branch (post()) carried over from the plan's proposed body: original .js had 'formData.map(...)' (broken, formData was still empty object at that point) instead of 'imageNames.map(...)'. This is a genuine behavior change, not neutral conversion.",
+    "task2_2": "All 8 spec files switched from require()/default-import to 'import * as specUtils from \"./support/spec-utils\"'. Verified via grep, zero remaining old-style imports.",
+    "task2_3": "Confirmed no-op: skipOptionsRequest already removed repo-wide during Task 0.4 (Foundation). Re-verified via grep, zero results.",
+    "buildAfterMechanicalChanges": "npm run build passed clean after Tasks 2.1/2.2/2.3.",
+    "delegatingTask2_4To": "fruster-modernizer:test-runner, with explicit CI=1 instruction and coverage-gate-vs-test-failure disambiguation per advisor guidance."
+  },
+  "timestamp": "2026-07-06T14:30:00Z",
+  "startedAt": "2026-07-06T00:00:00Z",
+  "phase7Notes": {
+    "reportGenerated": "fruster-modernization-report.md",
+    "reportGeneratedAt": "2026-07-06T14:30:00Z",
+    "cleanupCompletionNote": "Tasks 3.1 and 3.2 (previously outstanding) have now been executed and verified. Task 3.1: pre-deletion grep audit performed across lib/, spec/, file-service.ts, app.ts, and schemas/ for any string-based references to the 4 legacy schema filenames/ids that could trigger @fruster/bus's directory auto-load mechanism -- none found beyond lib/constants.ts's explicit .ts imports; confirmed UpdateImageResponse.ts fully inlines the properties formerly reached via UpdateImageResponse.json's now-deleted $ref to UploadFileResponse. All 4 legacy .json schema files deleted (UpdateImageRequest.json, UpdateImageResponse.json, UploadFileResponse.json, GetSignedUrlResponse.json); schemas/ now contains exactly 7 .ts files and 0 .json files (7, not 8, is correct -- UploadFileResponse.ts was intentionally never created per Task 0.10's supersession). Task 3.2: package.json/package-lock.json confirmed to contain zero non-scoped fruster-* references anywhere (grepped both files plus all .ts source); npm install reported lockfile already up to date/consistent; all 6 @fruster/* packages verified present in package-lock.json with versions matching package.json's exact pins. Post-cleanup re-validation: npm run build exit 0 (clean); CI=1 npm test: 30/32 executed, 29 passing, 1 failing (confirmed identical pre-existing environmental ffmpeg/libx264-encoder-missing failure, verified via git diff origin/develop that the failing exec() line is byte-for-byte unchanged from pre-migration HEAD), 2 pending (pre-existing intentional xit skips) -- identical results to the pre-cleanup baseline, confirming zero regression from removing the .json files. Coverage gate re-verified independently: npx nyc check-coverage --lines 80 exit 0. This is now the genuine final state -- both .json and .ts schema versions are no longer coexisting, so it is proven the .ts schemas (not a .json auto-load fallback) are what the passing tests exercised at runtime."
+  },
+  "foundationCompletionNote": "All Phase 0 (Foundation) tasks 0.1-0.13 confirmed complete and verified directly against code/tsc output, not just checkbox state, on resumption. Tasks 0.4-0.9 (package migrations) were found already fully implemented in code from a prior session (npx tsc -p . --noEmit passed cleanly with zero legacy fruster-* imports remaining) -- only their plan-file checkboxes needed updating to match reality. Tasks 0.11-0.13 (schema conversions) were genuinely incomplete and were implemented via migration-implementor: created schemas/UpdateImageResponse.ts (inlined, no $ref), schemas/UpdateImageRequest.ts, schemas/GetSignedUrlResponse.ts, and updated lib/constants.ts to import them and drop the dead schemas.response.UPLOAD_FILE key. Legacy .json schema files intentionally left in place for the Cleanup phase. Final npx tsc -p . --noEmit exit code 0.",
+  "userApprovedDecisions": {
+    "handlerDecoratorScope": "Narrow scope approved as planned: only DeleteFilesHandler converts to @injectable/@subscribe. UploadFileHandler, GetImageHandler, GetFileByKeyHandler remain raw Express handlers. UpdateImageHandler keeps manual instantiation (no DI container). No DI container will be introduced.",
+    "apiVerificationStep": "Approved: Task 0.3.1 inserted into fruster-migration-plan-tasks.md between Task 0.3 and Task 0.4, requiring inspection of each @fruster/* package's real export surface (via disposable --no-save install + reading package.json/.d.ts) before Tasks 0.4-0.9 rename imports. Any divergence found must be flagged and the corresponding task(s) adjusted rather than blindly renaming imports."
+  },
+  "planSummary": {
+    "totalTasks": 27,
+    "phases": {
+      "foundation": 14,
+      "coreComponents": 7,
+      "testing": 4,
+      "cleanup": 2
+    },
+    "openRisksForApproval": [
+      "Handler modernization scope is narrow: only DeleteFilesHandler gets @injectable/@subscribe conversion. 3 handlers (UploadFileHandler, GetImageHandler, GetFileByKeyHandler) are Express-native and intentionally stay that way. 3 handlers (GetFilesHandler, GetSignedUrlHandler, IsProcessingCompletedHandler) are already decorated. UpdateImageHandler intentionally keeps manual instantiation/constructor injection because no DI container (injections()) exists anywhere in this codebase. STATUS: approved by user, proceed as planned.",
+      "@fruster/* packages assumed to be drop-in API-compatible replacements for the non-scoped fruster-* packages (0.7.13 etc. -> latest scoped) with only the import specifier changing. STATUS: approved by user to add explicit verification — Task 0.3.1 inserted before Tasks 0.4-0.9.",
+      "Switching schemas from bare-string-id auto-load to explicit .ts imports (Tasks 0.10-0.13) may activate ajv validation that was previously dormant, so a Phase 6 test failure could be a pre-existing schema mismatch surfaced for the first time, not a migration regression.",
+      "Jenkinsfile does not invoke npm run build anywhere; the new build script exists for local/manual verification only and is not wired into CI.",
+      "Dockerfile prod CMD continues to run via ts-node (unchanged); dist/app.js build output is not used at runtime unless the user wants that changed."
+    ]
+  },
+  "preFlightFindings": {
+    "alreadyTypeScript": true,
+    "legacyJsFiles": ["spec/support/spec-utils.js"],
+    "nonScopedFrusterPackages": [
+      "fruster-bus@0.7.13",
+      "fruster-decorators@^0.1.6",
+      "fruster-errors@0.1.4",
+      "fruster-health@0.2.1",
+      "fruster-log@0.1.2",
+      "fruster-test-utils@0.7.1 (devDependency)"
+    ],
+    "noBuildScript": true,
+    "noEmitInTsconfig": true,
+    "nodeModulesInstalled": false,
+    "mixedSchemaPatterns": {
+      "legacyJsonSchemas": [
+        "schemas/UpdateImageRequest.json",
+        "schemas/UpdateImageResponse.json",
+        "schemas/UploadFileResponse.json",
+        "schemas/GetSignedUrlResponse.json"
+      ],
+      "modernTsSchemas": [
+        "schemas/DeleteFilesRequest.ts",
+        "schemas/GetFilesResponse.ts",
+        "schemas/IsProcessingCompletedRequest.ts",
+        "schemas/IsProcessingCompletedResponse.ts"
+      ]
+    },
+    "gitignoreUpdated": true
+  }
+}

@@ -1,13 +1,12 @@
-import frusterTestUtils from "fruster-test-utils";
-import bus from "fruster-bus";
+import frusterTestUtils from "@fruster/test-utils";
+import bus, { errors } from "@fruster/bus";
 import { v4 } from "uuid";
 
 import conf from "../conf";
 import { start } from "../file-service";
-import errors from "../lib/errors";
 import constants from "../lib/constants";
 
-import specUtils from "./support/spec-utils";
+import * as specUtils from "./support/spec-utils";
 
 const confBackup = { ...conf };
 
@@ -38,7 +37,6 @@ describe("DeleteFilesHandler", () => {
 
 		const { status } = await bus.request({
 			subject: constants.endpoints.service.DELETE_FILE,
-			skipOptionsRequest: true,
 			message: {
 				reqId: v4(),
 				data: { url }
@@ -61,7 +59,6 @@ describe("DeleteFilesHandler", () => {
 
 		const { status } = await bus.request({
 			subject: constants.endpoints.service.DELETE_FILE,
-			skipOptionsRequest: true,
 			message: {
 				reqId: v4(),
 				data: { urls: [url1, url2] }
@@ -90,7 +87,6 @@ describe("DeleteFilesHandler", () => {
 
 		const { status } = await bus.request({
 			subject: constants.endpoints.service.DELETE_FILE,
-			skipOptionsRequest: true,
 			message: {
 				reqId: v4(),
 				data: { file: { key } }
@@ -113,7 +109,6 @@ describe("DeleteFilesHandler", () => {
 
 		const { status } = await bus.request({
 			subject: constants.endpoints.service.DELETE_FILE,
-			skipOptionsRequest: true,
 			message: {
 				reqId: v4(),
 				data: { files: [{ key: key1 }, { key: key2 }] }
@@ -137,11 +132,10 @@ describe("DeleteFilesHandler", () => {
 		}
 	});
 
-	it("should throw error if file url not provide", async (done) => {
+	it("should throw error if file url not provide", async () => {
 		try {
 			await bus.request({
 				subject: constants.endpoints.service.DELETE_FILE,
-				skipOptionsRequest: true,
 				message: {
 					reqId: v4(),
 					data: {
@@ -150,19 +144,17 @@ describe("DeleteFilesHandler", () => {
 				}
 			});
 
-			done.fail();
+			fail();
 		} catch ({ status, error }) {
 			expect(status).toBe(400);
 			expect(error.code).toBe("BAD_REQUEST");
-			done();
 		}
 	});
 
-	it("should throw error if files urls not provide", async (done) => {
+	it("should throw error if files urls not provide", async () => {
 		try {
 			await bus.request({
 				subject: constants.endpoints.service.DELETE_FILE,
-				skipOptionsRequest: true,
 				message: {
 					reqId: v4(),
 					data: {
@@ -171,11 +163,10 @@ describe("DeleteFilesHandler", () => {
 				}
 			});
 
-			done.fail();
+			fail();
 		} catch ({ status, error }) {
 			expect(status).toBe(400);
 			expect(error.code).toBe("BAD_REQUEST");
-			done();
 		}
 	});
 

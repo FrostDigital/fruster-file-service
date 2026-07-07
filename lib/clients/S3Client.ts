@@ -1,35 +1,51 @@
-import AWS from "aws-sdk";
-import S3, { ManagedUpload, ObjectIdentifierList } from "aws-sdk/clients/s3";
-import * as log from "fruster-log";
-import https from "https";
-import mockAwsS3 from 'mock-aws-s3';
+import {
+	S3Client as AwsS3Client,
+	PutObjectCommand,
+	GetObjectCommand,
+	HeadObjectCommand,
+	DeleteObjectCommand,
+	DeleteObjectsCommand,
+	ListObjectsCommand,
+	DeleteBucketCommand,
+	ObjectIdentifier
+} from "@aws-sdk/client-s3";
+import { Upload } from "@aws-sdk/lib-storage";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import * as log from "@fruster/log";
+import { errors } from "@fruster/bus";
 import conf from "../../conf";
-import errors from "../errors";
 import { ListObjectResponse } from "../models/ListObjectsResponse";
+import { FakeS3Client } from "./FakeS3Client";
 
 const { s3Bucket, awsAccessKeyId, awsSecretAccessKey } = conf;
 
-// Mock S3 if tests
-const TheS3Client = process.env.CI || conf.mockS3 ? mockAwsS3.S3 : AWS.S3;
+const useMockS3 = !!(process.env.CI || conf.mockS3);
 
 if (process.env.CI) {
 	log.warn("Running in mocked mode as CI is set, this should only be set when running tests")
 }
 
+function createClient(): AwsS3Client | FakeS3Client {
+	if (useMockS3) {
+		return new FakeS3Client();
+	}
+
+	return new AwsS3Client({
+		credentials: awsAccessKeyId && awsSecretAccessKey ? {
+			accessKeyId: awsAccessKeyId,
+			secretAccessKey: awsSecretAccessKey
+		} : undefined,
+		endpoint: conf.s3Endpoint,
+		region: conf.s3Region || "eu-west-1",
+		forcePathStyle: conf.s3ForcePathStyle || undefined
+	});
+}
+
 class S3Client {
 
-	s3 = new TheS3Client({
-		accessKeyId: awsAccessKeyId,
-		secretAccessKey: awsSecretAccessKey,
-		sslEnabled: true,
-		httpOptions: {
-			agent: new https.Agent({ keepAlive: true })
-		},
-		// @ts-ignore
-		endpoint : conf.s3Endpoint ? new AWS.Endpoint(conf.s3Endpoint) : undefined,
-		region: conf.s3Region || undefined,
-		s3ForcePathStyle: conf.s3ForcePathStyle || undefined
-	});
+	private mocked = useMockS3;
+
+	s3 = createClient();
 
 	/**
 	 * Check file is exist
@@ -39,13 +55,8 @@ class S3Client {
 	 * @returns {Promise}
 	 */
 	async checkIfExists(fileName: string) {
-		const params = {
-			Bucket: s3Bucket,
-			Key: fileName
-		};
-
 		try {
-			await this.s3.headObject(params).promise();
+			await this.s3.send(new HeadObjectCommand({ Bucket: s3Bucket, Key: fileName }));
 			log.debug(fileName, "does exist");
 			return true;
 		} catch (err) {
@@ -63,16 +74,33 @@ class S3Client {
 	 *
 	 * @returns {Promise<Object>}
 	 */
-	async uploadFile(fileName: string, data: Buffer, mime?: string): Promise<ManagedUpload.SendData> {
-		const params: S3.Types.PutObjectRequest = {
-			Bucket: s3Bucket,
-			Key: fileName,
-			ContentType: mime,
-			Body: data,
-			ACL: conf.s3Acl
-		};
+	async uploadFile(fileName: string, data: Buffer, mime?: string): Promise<{ Location: string, Key: string }> {
+		if (this.mocked) {
+			await this.s3.send(new PutObjectCommand({
+				Bucket: s3Bucket,
+				Key: fileName,
+				ContentType: mime,
+				Body: data,
+				ACL: conf.s3Acl as any
+			}));
 
-		return this.s3.upload(params).promise()
+			return { Location: `${s3Bucket}/${fileName}`, Key: fileName };
+		}
+
+		const upload = new Upload({
+			client: this.s3 as AwsS3Client,
+			params: {
+				Bucket: s3Bucket,
+				Key: fileName,
+				ContentType: mime,
+				Body: data,
+				ACL: conf.s3Acl as any
+			}
+		});
+
+		const result = await upload.done();
+
+		return { Location: result.Location || "", Key: fileName };
 	}
 
 	/**
@@ -81,20 +109,13 @@ class S3Client {
 	 *
 	 * @returns {Promise}
 	 */
-	async getSignedUrl(key: string, expires = 60 * 1000) {
-		const params = {
-			Bucket: s3Bucket,
-			Key: key,
-			Expires: expires / 1000 // Note: AWS sets expires in seconds
-		};
+	async getSignedUrl(key: string, expires = 60 * 1000): Promise<string> {
+		if (this.mocked)
+			return (this.s3 as FakeS3Client).getSignedUrl(s3Bucket, key);
 
-		// Note: Tempting to use getSignedUrlPromise, but not part of mock-aws-s3 so sticking to this
-		return new Promise((resolve, reject) => this.s3.getSignedUrl("getObject", params, (err, url) => {
-			if (err) {
-				reject(err);
-			}
-			resolve(url);
-		}));
+		const command = new GetObjectCommand({ Bucket: s3Bucket, Key: key });
+
+		return getSignedUrl(this.s3 as AwsS3Client, command, { expiresIn: Math.floor(expires / 1000) });
 	}
 
 	/**
@@ -105,13 +126,7 @@ class S3Client {
 	 * @returns {Promise}
 	 */
 	async deleteObject(file: string, version?: string) {
-		const params = {
-			Bucket: s3Bucket,
-			Key: file,
-			VersionId: version
-		};
-
-		return this.s3.deleteObject(params).promise();
+		return this.s3.send(new DeleteObjectCommand({ Bucket: s3Bucket, Key: file, VersionId: version }));
 	}
 
 	/**
@@ -121,28 +136,28 @@ class S3Client {
 	 *
 	 * @returns {Promise}
 	 */
-	async deleteObjects(files: ObjectIdentifierList) {
-		const params: S3.Types.DeleteObjectsRequest = {
+	async deleteObjects(files: ObjectIdentifier[]) {
+		return this.s3.send(new DeleteObjectsCommand({
 			Bucket: s3Bucket,
 			Delete: {
 				Objects: files,
 				Quiet: false
 			}
-		};
-
-		return this.s3.deleteObjects(params).promise();
+		}));
 	}
 
 	async getObject(key: string) {
 		try {
-			const file = await this.s3.getObject({ Bucket: s3Bucket, Key: key }).promise();
+			const file = await this.s3.send(new GetObjectCommand({ Bucket: s3Bucket, Key: key }));
 
 			if (!file.Body) {
 				throw new Error("Missing file body");
 			}
 
+			const data = Buffer.from(await file.Body.transformToByteArray());
+
 			return {
-				data: file.Body,
+				data,
 				mimetype: file.ContentType
 			}
 		} catch (err) {
@@ -153,11 +168,11 @@ class S3Client {
 
 	async getObjects(): Promise<ListObjectResponse> {
 		try {
-			const { Contents } = await this.s3.listObjects({ Bucket: s3Bucket, MaxKeys: 2000 }).promise();
+			const { Contents } = await this.s3.send(new ListObjectsCommand({ Bucket: s3Bucket, MaxKeys: 2000 }));
 
 			const files: { key: string }[] = [];
 
-			Contents?.forEach(({ Key }) => {
+			Contents?.forEach(({ Key }: any) => {
 				if (Key)
 					files.push({ key: Key });
 			});
@@ -174,7 +189,7 @@ class S3Client {
 	 */
 	async deleteBucket() {
 		try {
-			await this.s3.deleteBucket({ Bucket: s3Bucket }).promise();
+			await this.s3.send(new DeleteBucketCommand({ Bucket: s3Bucket }));
 		} catch (err) {
 			throw errors.internalServerError(err);
 		}

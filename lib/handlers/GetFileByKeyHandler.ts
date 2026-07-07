@@ -1,8 +1,7 @@
 import { Request, Response } from "express";
 
 import S3Client from "../clients/S3Client";
-import { S3 } from "aws-sdk";
-import * as log from "fruster-log";
+import * as log from "@fruster/log";
 
 class GetFileByKeyHandler {
 
@@ -11,9 +10,8 @@ class GetFileByKeyHandler {
 	/**
 	 * Handle http request.
 	 */
-	async handleHttp({ params }: Request, res: Response) {
-		// The route parameters is { '0': 'adfadf/fasdfa', slug: 'aaaa' } when I request /aaaa/adfadf/fasdfa . i don't know where the key '0' come from
-		const fileKey = params.fileKey + params["0"];
+	async handleHttp({ params }: Request<{ fileKey: string, rest?: string[] }>, res: Response) {
+		const fileKey = [params.fileKey, ...(params.rest || [])].join("/");
 
 		log.debug(`GET file ${fileKey}`);
 
@@ -22,7 +20,7 @@ class GetFileByKeyHandler {
 		return this.sendResponse(res, data, mimetype);
 	}
 
-	private sendResponse(res: Response, data: S3.Body, mimetype?: string) {
+	private sendResponse(res: Response, data: Buffer, mimetype?: string) {
 		res.type(mimetype || "application/octet-stream");
 		return res.send(data);
 	}

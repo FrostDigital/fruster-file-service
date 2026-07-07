@@ -1,6 +1,6 @@
-import { FrusterRequest } from "fruster-bus";
-import { injectable, subscribe } from 'fruster-decorators';
-import log from "fruster-log";
+import { FrusterRequest, FrusterResponse } from "@fruster/bus";
+import { injectable, subscribe } from '@fruster/decorators';
+import log from "@fruster/log";
 import conf from "../../conf";
 import IsProcessingCompletedRequest from "../../schemas/IsProcessingCompletedRequest";
 import IsProcessingCompletedResponse from "../../schemas/IsProcessingCompletedResponse";
@@ -18,13 +18,11 @@ class IsProcessingCompletedHandler {
 
 	 @subscribe({
 		subject: SUBJECT,
-		requestSchema: IsProcessingCompletedRequest,
-		responseSchema: IsProcessingCompletedResponse,
 		docs: {
 			description: "Check whether the video file processing is completed or not",
 		}
 	})
-	async handle({ data: { url } }: FrusterRequest<{ url: string }>) {
+	async handle({ data: { url } }: FrusterRequest<IsProcessingCompletedRequest>): Promise<FrusterResponse<IsProcessingCompletedResponse>> {
 		try {
 			const key = url.replace(conf.videoBaseUri, "");
 

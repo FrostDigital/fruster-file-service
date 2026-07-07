@@ -1,10 +1,10 @@
-import bus from "fruster-bus";
-import testUtils from "fruster-test-utils";
+import bus from "@fruster/bus";
+import testUtils from "@fruster/test-utils";
 
 import { start } from "../file-service";
 import constants from "../lib/constants";
 
-import specUtils from "./support/spec-utils";
+import * as specUtils from "./support/spec-utils";
 
 describe("GetFileKeyHandler", () => {
 	let httpPort = 0;
@@ -19,7 +19,6 @@ describe("GetFileKeyHandler", () => {
 		 */
 		{
 			mockNats: true,
-			// @ts-ignore
 			service: async (connection) => {
 				do {
 					httpPort = Math.floor(Math.random() * 6000 + 3000);

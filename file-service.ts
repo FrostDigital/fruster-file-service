@@ -2,14 +2,13 @@ import bodyParser from "body-parser";
 import cors from "cors";
 import express from "express";
 import expressFileupload from 'express-fileupload';
-import bus from "fruster-bus";
-import * as log from "fruster-log";
+import bus, { errors } from "@fruster/bus";
+import * as log from "@fruster/log";
 import * as fs from "fs";
 import http from "http";
 import conf from "./conf";
 import constants from "./lib/constants";
-import docs from "./lib/docs";
-import errors from "./lib/errors";
+import "./lib/errors";
 import DeleteFilesHandler from "./lib/handlers/DeleteFilesHandler";
 import GetFileByKeyHandler from "./lib/handlers/GetFileByKeyHandler";
 import GetFilesHandler from "./lib/handlers/GetFilesHandler";
@@ -36,7 +35,7 @@ export async function start(busAddress: string, httpServerPort: number) {
 	if (!fs.existsSync(constants.temporaryImageLocation)) {
 		fs.mkdirSync(constants.temporaryImageLocation);
 	}
-	 if (!fs.existsSync(constants.temporaryVideoLocation)) {
+	if (!fs.existsSync(constants.temporaryVideoLocation)) {
 		fs.mkdirSync(constants.temporaryVideoLocation);
 	}
 
@@ -120,39 +119,8 @@ export async function start(busAddress: string, httpServerPort: number) {
 		const inMemoryVideoCacheRepo = new InMemoryVideoCacheRepo();
 		const fileManager = new FileManager(inMemoryVideoCacheRepo);
 
-		const deleteFilesHandler = new DeleteFilesHandler();
-		const updateImageHandler = new UpdateImageHandler(inMemoryImageCacheRepo, fileManager);
-
-		bus.subscribe({
-			subject: constants.endpoints.http.bus.HEALTH,
-			forwardToHttp: `${conf.serviceHttpUrl}${constants.endpoints.http.HEALTH}`,
-			docs: docs.http.HEALTH,
-		});
-
-		bus.subscribe({
-			subject: constants.endpoints.http.bus.UPLOAD_FILE,
-			responseSchema: constants.schemas.response.UPLOAD_FILE,
-			forwardToHttp: `${conf.serviceHttpUrl}${constants.endpoints.http.UPLOAD_FILE}`,
-			mustBeLoggedIn: conf.mustBeLoggedIn,
-			docs: docs.http.UPLOAD_FILE,
-		});
-
-		bus.subscribe({
-			subject: constants.endpoints.http.bus.UPDATE_IMAGE,
-			requestSchema: constants.schemas.request.UPDATE_IMAGE,
-			responseSchema: constants.schemas.response.UPDATE_IMAGE,
-			docs: docs.http.UPDATE_IMAGE,
-			mustBeLoggedIn: conf.mustBeLoggedIn,
-			handle: (req: any) => updateImageHandler.handleHttp(req),
-		});
-
-		bus.subscribe({
-			subject: constants.endpoints.service.DELETE_FILE,
-			requestSchema: constants.schemas.request.DELETE_FILES,
-			docs: docs.service.DELETE_FILE,
-			handle: (req: any) => deleteFilesHandler.handle(req),
-		});
-
+		new UpdateImageHandler(inMemoryImageCacheRepo, fileManager);
+		new DeleteFilesHandler();
 		new GetSignedUrlHandler();
 		new GetFilesHandler();
 		new IsProcessingCompletedHandler();
@@ -203,6 +171,7 @@ export async function start(busAddress: string, httpServerPort: number) {
 
 		app.get(constants.endpoints.http.GET_FILE, async (req, res) => {
 			try {
+				// @ts-ignore
 				await getFileByKeyHandler.handleHttp(req, res);
 			} catch (err: any) {
 				res.status(err.status || 500);

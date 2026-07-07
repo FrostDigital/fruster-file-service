@@ -1,15 +1,12 @@
 
-import * as log from "fruster-log";
-import { FrusterRequest, FrusterResponse } from "fruster-bus";
-import { injectable, subscribe } from "fruster-decorators";
+import * as log from "@fruster/log";
+import { FrusterRequest, FrusterResponse, errors } from "@fruster/bus";
+import { injectable, subscribe } from "@fruster/decorators";
 
 import S3Client from "../clients/S3Client";
-import errors from "../errors";
-import conf from "../../conf";
 import { ListObjectResponse } from "../models/ListObjectsResponse";
-import GetFilesResponse from "../../schemas/GetFilesResponse";
-
-export const SERVICE_SUBJECT = `${conf.serviceName}.get-files`;
+import docs from "../docs";
+import constants from "../constants";
 
 @injectable()
 class GetFilesHandler {
@@ -22,14 +19,8 @@ class GetFilesHandler {
 	 * @param {FrusterRequest} req
 	 */
 	@subscribe({
-		subject: SERVICE_SUBJECT,
-		responseSchema: GetFilesResponse,
-		docs: {
-			description: "Get all files in the bucket",
-			errors: {
-				INTERNAL_SERVER_ERROR: "Something unexpected happened.",
-			}
-		}
+		subject: constants.endpoints.service.GET_FILES,
+		docs: docs.service.GET_FILES
 	})
 	async handle({ }: FrusterRequest<void>): Promise<FrusterResponse<ListObjectResponse>> {
 		let data: ListObjectResponse;

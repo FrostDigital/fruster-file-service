@@ -1,5 +1,5 @@
 
-import ms from "ms";
+import ms, { StringValue } from "ms";
 
 const s3Bucket = process.env.S3_BUCKET || "fruster-uploads";
 const port = process.env.PORT ? Number.parseInt(process.env.PORT) : 3410;
@@ -57,7 +57,7 @@ export default {
 	maxQueryRescaleSize: process.env.MAX_QUERY_RESCALE_SIZE ? Number.parseInt(process.env.MAX_QUERY_RESCALE_SIZE) : 5000,
 
 	// Cache control header set on uploaded files
-	cacheControlMaxAgeSec: ms(process.env.CACHE_CONTROL_MAX_AGE || "24h") / 1000,
+	cacheControlMaxAgeSec: ms((process.env.CACHE_CONTROL_MAX_AGE || "24h") as StringValue) / 1000,
 
 	// Image proxy uri to be returned for proxied images
 	proxyImageUrl: process.env.PROXY_IMAGE_URL || "http://localhost:" + port,

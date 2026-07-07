@@ -1,15 +1,18 @@
 import FileManager from "../managers/FileManager";
 import InMemoryImageCacheRepo from "../repos/InMemoryImageCacheRepo";
-import { FrusterRequest, FrusterResponse } from "fruster-bus";
+import { FrusterRequest, FrusterResponse, errors } from "@fruster/bus";
+import { injectable, subscribe } from "@fruster/decorators";
 import path from "path";
-import * as log from "fruster-log";
+import * as log from "@fruster/log";
 import conf from '../../conf';
 import S3Client from "../clients/S3Client";
-import { getImageFileNameFromQuery } from "../util/utils";
+import { buildImageUrl, getImageFileNameFromQuery } from "../util/utils";
 import constants from "../constants";
-import errors from "../errors";
+import docs from "../docs";
+import UpdateImageRequest from "../../schemas/UpdateImageRequest";
+import UpdateImageResponse from "../../schemas/UpdateImageResponse";
 
-
+@injectable()
 class UpdateImageHandler {
 
 	s3 = new S3Client();
@@ -32,7 +35,12 @@ class UpdateImageHandler {
 	 *
 	 * @param {FrusterRequest} req
 	 */
-	async handleHttp({ params: { imageName }, data }: FrusterRequest<any>): Promise<FrusterResponse<any>> {
+	@subscribe({
+		subject: constants.endpoints.http.bus.UPDATE_IMAGE,
+		docs: docs.http.UPDATE_IMAGE,
+		mustBeLoggedIn: conf.mustBeLoggedIn
+	})
+	async handleHttp({ params: { imageName }, data }: FrusterRequest<UpdateImageRequest>): Promise<FrusterResponse<UpdateImageResponse>> {
 		/**
 		 * Checks in memory image cache repo if an url to the modified image exists.
 		 */
@@ -70,7 +78,7 @@ class UpdateImageHandler {
 				key = path.basename(amazonUrl);
 
 				if (conf.proxyImages)
-					url = `${conf.proxyImageUrl}${constants.endpoints.http.GET_IMAGE.replace(":imageName*", key)}`;
+					url = buildImageUrl(conf.proxyImageUrl, key);
 			}
 		}
 		return { status: 200, data: { url, amazonUrl, key } };

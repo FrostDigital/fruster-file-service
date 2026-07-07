@@ -1,9 +1,8 @@
 import conf from "./conf";
 import constants from "./lib/constants";
 import {start} from "./file-service";
-import * as log from "fruster-log";
-
-const health = require("fruster-health");
+import * as log from "@fruster/log";
+import * as health from "@fruster/health";
 
 health.start();
 

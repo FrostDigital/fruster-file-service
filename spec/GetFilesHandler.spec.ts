@@ -1,10 +1,9 @@
-import bus from "fruster-bus";
-import frusterTestUtils from "fruster-test-utils";
+import bus from "@fruster/bus";
+import frusterTestUtils from "@fruster/test-utils";
 
 import constants from "../lib/constants";
 import { start } from "../file-service";
-import specUtils from "./support/spec-utils";
-import { SERVICE_SUBJECT } from "../lib/handlers/GetFilesHandler";
+import * as specUtils from "./support/spec-utils";
 import { ListObjectResponse } from "../lib/models/ListObjectsResponse";
 import S3Client from "../lib/clients/S3Client";
 
@@ -35,8 +34,7 @@ describe("GetFilesHandler", () => {
 		} = await specUtils.post(baseUri, constants.endpoints.http.UPLOAD_FILE, "data/trump.jpg");
 
 		const { status, data: { files } } = await bus.request<void, ListObjectResponse>({
-			subject: SERVICE_SUBJECT,
-			skipOptionsRequest: true,
+			subject: constants.endpoints.service.GET_FILES,
 			message: { reqId: "reqId" }
 		});
 
